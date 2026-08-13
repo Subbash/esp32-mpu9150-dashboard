@@ -1,53 +1,56 @@
-# ESP32 DevKit V1 + ADXL335 dashboard
+# ESP32 DevKit V1 + MPU9150 3D orientation dashboard
 
-Self-contained ESP32 web dashboard for a three-axis ADXL335 analog accelerometer. It samples at approximately 200 Hz and updates the browser at 25 Hz.
+A self-contained ESP32 web dashboard for the MPU9150 nine-axis motion sensor. It reads the accelerometer, gyroscope, and internal AK8975 magnetometer, performs quaternion sensor fusion, and displays live roll, pitch, yaw, raw measurements, and a rotating 3D model.
 
 ## Wiring
 
-| ADXL335 | ESP32 DevKit V1 |
+| MPU9150 | ESP32 DevKit V1 |
 |---|---|
 | VCC | 3V3 |
 | GND | GND |
-| XOUT | GPIO 32 |
-| YOUT | GPIO 33 |
-| ZOUT | GPIO 34 |
-| ST | Leave disconnected |
+| SDA | GPIO 21 |
+| SCL | GPIO 22 |
+| AD0 | GND (`0x68`) |
+| INT | Optional / disconnected |
+| EDA | Disconnected |
+| ECL | Disconnected |
 
-Do not power the ADXL335 from 5 V. GPIO 34 is input-only, which is suitable here. GPIOs 32–34 are ADC1 inputs, so they continue working while Wi-Fi is active.
+Use 3.3 V unless your exact breakout explicitly documents an onboard regulator and level shifting.
 
-## Configure and upload
+## Build and upload
 
-1. Install [Visual Studio Code](https://code.visualstudio.com/) and the PlatformIO extension.
-2. Copy `include/config.example.h` to `include/adxl_dashboard_config.h`.
-3. Enter the SSID and password of a **2.4 GHz** Wi-Fi network in `adxl_dashboard_config.h`.
-4. Connect the ESP32 by USB, open this folder in PlatformIO, and choose **Upload**.
-5. Open the serial monitor at 115200 baud. It prints the dashboard address.
-
-Command-line equivalents:
+1. Install PlatformIO.
+2. Copy `include/mpu9150_config.example.h` to `include/mpu9150_config.h`.
+3. Enter the credentials for a 2.4 GHz Wi-Fi network.
+4. Connect the ESP32 and upload:
 
 ```powershell
-Copy-Item include/config.example.h include/adxl_dashboard_config.h
-pio run -t upload
-pio device monitor -b 115200
+python -m platformio run -e esp32dev -t upload --upload-port COM5
 ```
 
-If Wi-Fi is not configured or cannot connect within 15 seconds, join the fallback network:
-
-- Network: `ADXL335-Dashboard`
-- Password: `adxl335esp32`
-- Address: `http://192.168.4.1`
+The private `include/mpu9150_config.h` file is ignored by Git. If Wi-Fi connection fails, the ESP32 starts the configured fallback access point. With the example values its address is `http://192.168.4.1`.
 
 ## Calibration
 
-For a quick start, place the board flat and still with Z pointing upward, then click **Quick zero X/Y**. This assumes nominal sensor sensitivity.
+1. Keep the module completely still and click **Calibrate gyro**.
+2. Click **Calibrate magnetometer (30 s)**.
+3. Slowly rotate the module through every orientation until 30 seconds has elapsed.
+4. Keep the sensor away from magnets, speakers, steel, and high-current wiring during calibration and normal heading measurements.
 
-For accurate results, use the six capture buttons. For each capture, point the named axis straight upward (`+1g`) or downward (`-1g`) and hold the sensor still. After both directions of an axis are captured, its zero offset and sensitivity are calculated and saved in ESP32 non-volatile storage. Use **Reset calibration** to erase saved values.
+Calibration is stored in ESP32 non-volatile storage. The **Zero displayed yaw** button changes only the browser display zero and does not overwrite magnetometer calibration.
 
-The filter slider controls an exponential moving average. Lower values are smoother but respond more slowly. CSV capture occurs in the browser and downloads without needing flash or an SD card.
+## I2C scanner
+
+A separate diagnostic build target is included:
+
+```powershell
+python -m platformio run -e i2c_scanner -t upload --upload-port COM5
+```
+
+A correctly connected MPU9150 appears at `0x68`. After the MPU enables I2C bypass, its AK8975 magnetometer is available at `0x0C`.
 
 ## Notes
 
-- Roll and pitch are gravity-based estimates and are most reliable while the sensor is stationary or moving slowly.
-- The ADXL335 cannot measure yaw.
-- ESP32 ADCs are not precision converters. Six-position calibration substantially improves results.
-- The dashboard has no authentication; use it only on a trusted local network.
+- Yaw depends on the magnetometer and therefore requires good calibration.
+- Nearby ferrous material can deflect the reported heading.
+- The dashboard and sensor driver are embedded in the firmware; no external web service or sensor library is required.
