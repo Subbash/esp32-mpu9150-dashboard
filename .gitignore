@@ -1,4 +1,4 @@
 .pio/
 .vscode/
-include/adxl_dashboard_config.h
+include/mpu9150_config.h
 
